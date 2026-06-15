@@ -7,8 +7,6 @@ Vazifalar:
 
 Run:
   python main.py
-  # yoki:
-  uvicorn main:app --host 0.0.0.0 --port 8080
 """
 import asyncio
 import io
@@ -73,7 +71,7 @@ def _compress_jpeg_in_body(body: bytes) -> bytes:
     return body[:start] + compressed + body[end + 2:]
 
 
-# ── Camera event endpoint ────────────────────────────────────────────────────
+# ── Camera event endpoint ─────────────────────────────────────────────────────
 
 @app.get("/")
 def root():
@@ -110,7 +108,7 @@ async def camera_event(request: Request):
     )
 
 
-# ── QR / Terminal bridge ─────────────────────────────────────────────────────
+# ── QR / Terminal bridge ──────────────────────────────────────────────────────
 
 async def forward_qr_event(part: bytes) -> None:
     jpeg = await fetch_snapshot()
@@ -175,7 +173,7 @@ async def run_qr_bridge() -> None:
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 
-async def _main():
+async def _main() -> None:
     import uvicorn
     config = uvicorn.Config(app, host="0.0.0.0", port=8080, log_level="info")
     server = uvicorn.Server(config)
