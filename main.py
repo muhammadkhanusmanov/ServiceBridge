@@ -111,6 +111,9 @@ async def camera_event(request: Request):
 # ── QR / Terminal bridge ──────────────────────────────────────────────────────
 
 async def forward_qr_event(part: bytes) -> None:
+    if b"heartBeat" in part:
+        return
+
     jpeg = await fetch_snapshot()
     if jpeg:
         part = part + b"\r\n" + jpeg
