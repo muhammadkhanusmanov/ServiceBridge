@@ -8,7 +8,6 @@ Vazifalar:
 Run:
   python main.py
 """
-import asyncio
 import io
 import logging
 
@@ -28,10 +27,6 @@ GATE_CAM_USER = "admin"
 GATE_CAM_PASS = "Sam_Dahua"
 CAM_URL       = f"http://{GATE_CAM_IP}/ISAPI/Streaming/channels/1/picture"
 CAM_AUTH      = httpx.DigestAuth(GATE_CAM_USER, GATE_CAM_PASS)
-
-TERMINAL_IP   = "192.168.215.60"
-TERMINAL_USER = "admin"
-TERMINAL_PASS = "SamDahua"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
@@ -78,6 +73,34 @@ def root():
     return {"message": "ServiceBridge ishlayapti!"}
 
 
+@app.post("/api/v1/gate/qr/event")
+async def qr_event_bridge(request: Request):
+    body         = await request.body()
+    content_type = request.headers.get("content-type", "application/octet-stream")
+
+    if b"heartBeat" in body or b'"employeeNoString"' not in body:
+        return Response(content=b'{"ok":true}', media_type="application/json")
+
+    log.info("terminal event %d bytes", len(body))
+    jpeg = await fetch_snapshot()
+    if jpeg:
+        body = body + b"\r\n" + jpeg
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(
+            CLOUD_QR_URL,
+            content=body,
+            headers={"Content-Type": content_type},
+        )
+    log.info("qr/event → %d: %s", resp.status_code, resp.text[:120])
+
+    return Response(
+        content=resp.content,
+        status_code=resp.status_code,
+        media_type=resp.headers.get("content-type", "application/json"),
+    )
+
+
 @app.post("/api/v1/gate/camera/event")
 async def camera_event(request: Request):
     body         = await request.body()
@@ -108,86 +131,8 @@ async def camera_event(request: Request):
     )
 
 
-# ── QR / Terminal bridge ──────────────────────────────────────────────────────
-
-async def forward_qr_event(part: bytes) -> None:
-    if b"heartBeat" in part:
-        return
-    # employeeNoString yo'q → scan event emas (door/sensor/status event)
-    if b'"employeeNoString"' not in part:
-        return
-
-    jpeg = await fetch_snapshot()
-    if jpeg:
-        part = part + b"\r\n" + jpeg
-
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.post(
-            CLOUD_QR_URL,
-            content=part,
-            headers={"Content-Type": "text/plain"},
-        )
-    log.info("qr/event → %d: %s", resp.status_code, resp.text[:120])
-
-
-async def run_qr_bridge() -> None:
-    stream_url = f"http://{TERMINAL_IP}/ISAPI/Event/notification/alertStream"
-    while True:
-        try:
-            auth    = httpx.DigestAuth(TERMINAL_USER, TERMINAL_PASS)
-            timeout = httpx.Timeout(connect=10.0, read=None, write=10.0, pool=10.0)
-
-            async with httpx.AsyncClient(auth=auth, timeout=timeout) as client:
-                log.info("terminal ga ulanmoqda: %s", stream_url)
-                async with client.stream("GET", stream_url) as resp:
-                    if resp.status_code != 200:
-                        log.error("terminal HTTP %d", resp.status_code)
-                        await asyncio.sleep(5)
-                        continue
-
-                    ct       = resp.headers.get("content-type", "")
-                    boundary = b"MIME_boundary"
-                    for seg in ct.split(";"):
-                        seg = seg.strip()
-                        if seg.startswith("boundary="):
-                            boundary = seg[9:].strip().encode()
-                            break
-
-                    sep    = b"--" + boundary
-                    buffer = b""
-                    log.info("ulandi, boundary=%s", boundary.decode())
-
-                    async for chunk in resp.aiter_bytes(chunk_size=4096):
-                        buffer += chunk
-                        while True:
-                            start = buffer.find(sep)
-                            if start == -1:
-                                break
-                            nxt = buffer.find(sep, start + len(sep))
-                            if nxt == -1:
-                                break
-                            part   = buffer[start:nxt]
-                            buffer = buffer[nxt:]
-                            await forward_qr_event(part)
-
-        except asyncio.CancelledError:
-            return
-        except Exception as e:
-            log.error("qr bridge xato: %s, 5s da qayta ulanadi", e)
-            await asyncio.sleep(5)
-
-
 # ── Entry point ───────────────────────────────────────────────────────────────
 
-async def _main() -> None:
-    import uvicorn
-    config = uvicorn.Config(app, host="0.0.0.0", port=8080, log_level="info")
-    server = uvicorn.Server(config)
-    await asyncio.gather(
-        server.serve(),
-        run_qr_bridge(),
-    )
-
-
 if __name__ == "__main__":
-    asyncio.run(_main())
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="info")
