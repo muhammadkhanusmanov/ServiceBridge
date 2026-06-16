@@ -113,6 +113,9 @@ async def camera_event(request: Request):
 async def forward_qr_event(part: bytes) -> None:
     if b"heartBeat" in part:
         return
+    # employeeNoString yo'q → scan event emas (door/sensor/status event)
+    if b'"employeeNoString"' not in part:
+        return
 
     jpeg = await fetch_snapshot()
     if jpeg:
