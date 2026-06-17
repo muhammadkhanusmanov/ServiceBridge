@@ -11,29 +11,30 @@ Run:
 import asyncio
 import io
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import httpx
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 from PIL import Image
 
-# ── Cloud endpoints ──────────────────────────────────────────────────────────
-CLOUD_BASE    = "https://os.parchasales.uz/api/v1"
-CLOUD_CAM_URL = f"{CLOUD_BASE}/gate/camera/event"
-CLOUD_QR_URL  = f"{CLOUD_BASE}/gate/qr/event"
+load_dotenv()
 
-# ── Local devices ────────────────────────────────────────────────────────────
-GATE_CAM_IP   = "192.168.215.61"
-GATE_CAM_USER = "admin"
-GATE_CAM_PASS = "Sam_Dahua"
+CLOUD_BASE    = os.getenv("CLOUD_BASE")
+CLOUD_CAM_URL = ""
+CLOUD_QR_URL  = ""
+
+GATE_CAM_IP   = os.getenv("GATE_CAM_IP")
+GATE_CAM_USER = os.getenv("GATE_CAM_USER")
+GATE_CAM_PASS = os.getenv("GATE_CAM_PASS")
 CAM_URL       = f"http://{GATE_CAM_IP}/ISAPI/Streaming/channels/1/picture"
 CAM_AUTH      = httpx.DigestAuth(GATE_CAM_USER, GATE_CAM_PASS)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
 
-# ── Persistent HTTP clients ──────────────────────────────────────────────────
 _cam_client:   httpx.AsyncClient | None = None
 _cloud_client: httpx.AsyncClient | None = None
 
@@ -51,7 +52,6 @@ async def lifespan(_: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
 
 def compress_jpeg(data: bytes, max_width: int = 480, quality: int = 25) -> bytes:
     img = Image.open(io.BytesIO(data))
@@ -109,11 +109,10 @@ async def _forward_cam(body: bytes, content_type: str) -> None:
         log.error("camera/event xato: %s", e)
 
 
-# ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @app.get("/")
 def root():
-    return {"message": "ServiceBridge ishlayapti!"}
+    return {"message": "Ok"}
 
 
 @app.post("/api/v1/gate/qr/event")
@@ -139,7 +138,7 @@ async def camera_event(request: Request):
     return Response(content=b'{"ok":true}', media_type="application/json")
 
 
-# ── Entry point ───────────────────────────────────────────────────────────────
+
 
 if __name__ == "__main__":
     import uvicorn
