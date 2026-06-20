@@ -1,13 +1,3 @@
-"""
-ServiceBridge — lokal bridge server.
-
-Vazifalar:
-  1. FastAPI /api/v1/gate/camera/event  : kamera ANPR event → cloud
-  2. FastAPI /api/v1/gate/qr/event      : terminal QR event → cloud
-
-Run:
-  python main.py
-"""
 import asyncio
 import io
 import logging
